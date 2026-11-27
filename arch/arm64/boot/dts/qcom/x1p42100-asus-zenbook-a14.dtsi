@@ -167,6 +167,11 @@
 	};
 };
 
+&crypto {
+	/* The QCE driver cannot safely share the engine with secure firmware. */
+	status = "disabled";
+};
+
 &csiphy0 {
 	vdda-0p9-supply = <&vreg_l2c_0p8>;
 	vdda-1p2-supply = <&vreg_l1c_1p2>;
