@@ -892,7 +892,7 @@ recover:
 				     ret);
 
 reschedule:
-	mod_delayed_work(system_wq, &ec->curve_work,
+	mod_delayed_work(system_percpu_wq, &ec->curve_work,
 			 msecs_to_jiffies(ec->curve_interval_ms));
 out:
 	mutex_unlock(&ec->mode_lock);
@@ -937,7 +937,7 @@ static int asus_ec_curve_enable(struct asus_ec *ec)
 	}
 
 	if (!ec->curve_suspended)
-		mod_delayed_work(system_wq, &ec->curve_work, 0);
+		mod_delayed_work(system_percpu_wq, &ec->curve_work, 0);
 
 out_unlock_mode:
 	mutex_unlock(&ec->mode_lock);
@@ -981,7 +981,7 @@ static int asus_ec_curve_disable(struct asus_ec *ec)
 	mutex_unlock(&ec->mode_lock);
 
 	if (retry_recovery)
-		mod_delayed_work(system_wq, &ec->curve_work,
+		mod_delayed_work(system_percpu_wq, &ec->curve_work,
 				 msecs_to_jiffies(ec->curve_interval_ms));
 	mutex_unlock(&ec->curve_lock);
 
@@ -1104,7 +1104,7 @@ static ssize_t fan_curve_interval_ms_store(struct device *dev,
 	mutex_lock(&ec->mode_lock);
 	ec->curve_interval_ms = interval_ms;
 	if (ec->curve_enabled && !ec->curve_suspended)
-		mod_delayed_work(system_wq, &ec->curve_work,
+		mod_delayed_work(system_percpu_wq, &ec->curve_work,
 				 msecs_to_jiffies(interval_ms));
 	mutex_unlock(&ec->mode_lock);
 
@@ -1148,7 +1148,7 @@ static ssize_t fan_curve_points_store(struct device *dev,
 	ec->curve_nr_points = nr_points;
 	ec->curve_last_temp = -1;
 	if (ec->curve_enabled && !ec->curve_suspended)
-		mod_delayed_work(system_wq, &ec->curve_work, 0);
+		mod_delayed_work(system_percpu_wq, &ec->curve_work, 0);
 	mutex_unlock(&ec->mode_lock);
 
 	return count;
@@ -1479,11 +1479,9 @@ static int asus_ec_soc_tj(int *tj_c)
 	int i;
 
 	for (i = 0; i < ARRAY_SIZE(asus_ec_tj_zones); i++) {
-		struct thermal_zone_device *tz;
 		int temp;
 
-		tz = thermal_zone_get_zone_by_name(asus_ec_tj_zones[i]);
-		if (IS_ERR(tz) || thermal_zone_get_temp(tz, &temp))
+		if (thermal_zone_get_temp_by_name(asus_ec_tj_zones[i], &temp))
 			continue;
 		best = max(best, temp);
 	}
@@ -1516,7 +1514,7 @@ static void asus_ec_tj_work(struct work_struct *work)
 		return;
 	}
 
-	queue_delayed_work(system_wq, &ec->tj_work,
+	queue_delayed_work(system_percpu_wq, &ec->tj_work,
 			   msecs_to_jiffies(EC_TJ_INTERVAL_MS));
 }
 
@@ -1531,21 +1529,28 @@ static void asus_ec_tj_start(struct asus_ec *ec)
 	dev_info_once(ec->dev, "Tj feed enabled\n");
 	ec->tj_fail = 0;
 	ec->tj_started = true;
-	queue_delayed_work(system_wq, &ec->tj_work, 0);
+	queue_delayed_work(system_percpu_wq, &ec->tj_work, 0);
 }
 
 /* Stop the feed and put the EC default back; safe to call repeatedly. */
-static void asus_ec_tj_stop(struct asus_ec *ec)
+static int asus_ec_tj_stop(struct asus_ec *ec)
 {
+	int ret;
+
 	if (!ec->tj_started)
-		return;
+		return 0;
 
 	cancel_delayed_work_sync(&ec->tj_work);
 
 	mutex_lock(&ec->lock);
-	(void)__ec_wb(ec, EC_TJ_MAJ, EC_TJ_MIN, EC_TJ_SAFE);
+	ret = __ec_wb(ec, EC_TJ_MAJ, EC_TJ_MIN, EC_TJ_SAFE);
 	mutex_unlock(&ec->lock);
 	ec->tj_started = false;
+
+	if (ret)
+		dev_err(ec->dev, "failed to restore EC default Tj: %d\n", ret);
+
+	return ret;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1658,7 +1663,7 @@ static void asus_hamoa_ec_remove(struct i2c_client *client)
 	if (!ec)
 		return;
 
-	asus_ec_tj_stop(ec);
+	(void)asus_ec_tj_stop(ec);
 	sysfs_remove_group(&ec->hwmon_dev->kobj, &asus_ec_curve_attr_group);
 	(void)asus_ec_curve_disable(ec);
 	cancel_delayed_work_sync(&ec->curve_work);
@@ -1676,7 +1681,7 @@ static void asus_hamoa_ec_shutdown(struct i2c_client *client)
 	if (!ec)
 		return;
 
-	asus_ec_tj_stop(ec);
+	(void)asus_ec_tj_stop(ec);
 	(void)asus_ec_curve_disable(ec);
 	cancel_delayed_work_sync(&ec->curve_work);
 }
@@ -1693,7 +1698,16 @@ static int asus_ec_prepare(struct device *dev)
 	if (!ec)
 		return 0;
 
-	asus_ec_tj_stop(ec);
+	ret = asus_ec_tj_stop(ec);
+	if (ret) {
+		/* Original errno already logged by asus_ec_tj_stop().
+		 * -EAGAIN would make dpm_prepare retry forever.
+		 */
+		asus_ec_tj_start(ec);
+		if (ret == -EAGAIN)
+			ret = -EIO;
+		return ret;
+	}
 
 	mutex_lock(&ec->curve_lock);
 	mutex_lock(&ec->mode_lock);
@@ -1712,7 +1726,7 @@ static int asus_ec_prepare(struct device *dev)
 	if (ret) {
 		ec->curve_suspended = false;
 		if (ec->curve_enabled)
-			mod_delayed_work(system_wq, &ec->curve_work, 0);
+			mod_delayed_work(system_percpu_wq, &ec->curve_work, 0);
 		goto out_unlock_mode;
 	}
 	if (ec->curve_recovering) {
@@ -1798,7 +1812,7 @@ static void asus_ec_complete(struct device *dev)
 	    (ec->curve_enabled && ec->curve_suspended)) {
 		ec->curve_suspended = false;
 		ec->curve_last_temp = -1;
-		mod_delayed_work(system_wq, &ec->curve_work, 0);
+		mod_delayed_work(system_percpu_wq, &ec->curve_work, 0);
 	}
 
 	mutex_unlock(&ec->mode_lock);
