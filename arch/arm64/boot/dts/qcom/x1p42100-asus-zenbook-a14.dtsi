@@ -290,6 +290,12 @@
 	status = "okay";
 };
 
+&spkr_01_sd_n_active {
+	/* Release both amplifiers from reset before SoundWire enumeration. */
+	/delete-property/ output-low;
+	output-high;
+};
+
 &uart14 {
 	status = "okay";
 
