@@ -5086,7 +5086,8 @@ static int qmp_combo_typec_switch_set(struct typec_switch_dev *sw,
 		qmp_combo_com_exit(qmp, true);
 
 		qmp_combo_com_init(qmp, true);
-		if (qmp->usb_init_count || qmp->usb4_init_count)
+		if ((qmp->usb_init_count || qmp->usb4_init_count) &&
+		    qmp->qmpphy_mode != QMPPHY_MODE_DP_ONLY)
 			qmp_combo_usb_power_on(qmp->usb_phy);
 		if (qmp->dp_init_count)
 			cfg->dp_aux_init(qmp);
