@@ -855,7 +855,7 @@ static const enum power_supply_property x1e80100_bat_props[] = {
 };
 
 static const struct power_supply_desc x1e80100_bat_psy_desc = {
-	.name = "qcom-battmgr-bat",
+	.name = "BAT0",
 	.type = POWER_SUPPLY_TYPE_BATTERY,
 	.properties = x1e80100_bat_props,
 	.num_properties = ARRAY_SIZE(x1e80100_bat_props),
