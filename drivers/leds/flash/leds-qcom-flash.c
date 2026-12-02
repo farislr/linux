@@ -385,6 +385,22 @@ static int set_flash_current(struct qcom_flash_led *led, u32 current_ma, enum le
 	return regmap_field_update_bits(flash_data->r_fields[REG_IRESOLUTION], ires_mask, ires_val);
 }
 
+/*
+ * The safety timer runs for (value + 1) * FLASH_TIMER_STEP_MS once enabled, so
+ * value 0 is the shortest timeout, not "disabled": a timeout of 0 turns the
+ * timer off instead.
+ */
+static u8 flash_timeout_to_timer(u32 timeout_ms)
+{
+	u32 steps;
+
+	if (!timeout_ms)
+		return 0;
+
+	steps = clamp(timeout_ms / FLASH_TIMER_STEP_MS, 1U, FLASH_TIMER_VAL_MASK + 1U);
+	return FLASH_TIMER_EN_BIT | (steps - 1);
+}
+
 static int set_flash_timeout(struct qcom_flash_led *led, u32 timeout_ms)
 {
 	struct qcom_flash_data *flash_data = led->flash_data;
@@ -397,11 +413,7 @@ static int set_flash_timeout(struct qcom_flash_led *led, u32 timeout_ms)
 	for (i = 0; i < led->chan_count; i++) {
 		chan_id = led->chan_id[i];
 
-		timer = timeout_ms / FLASH_TIMER_STEP_MS;
-		timer = clamp_t(u8, timer, 0, FLASH_TIMER_VAL_MASK);
-
-		if (timeout_ms)
-			timer |= FLASH_TIMER_EN_BIT;
+		timer = flash_timeout_to_timer(timeout_ms);
 
 		rc = regmap_fields_write(flash_data->r_fields[REG_CHAN_TIMER], chan_id, timer);
 		if (rc)
@@ -984,6 +996,10 @@ static struct platform_driver qcom_flash_led_driver = {
 };
 
 module_platform_driver(qcom_flash_led_driver);
+
+#if IS_ENABLED(CONFIG_LEDS_QCOM_FLASH_KUNIT_TEST)
+#include "leds-qcom-flash-test.c"
+#endif
 
 MODULE_DESCRIPTION("QCOM Flash LED driver");
 MODULE_LICENSE("GPL");

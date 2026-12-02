@@ -75,6 +75,19 @@ config LEDS_MT6370_FLASH
 	  This driver can also be built as a module. If so, the module
 	  will be called "leds-mt6370-flash".
 
+config LEDS_QCOM_FLASH_KUNIT_TEST
+	bool "KUnit tests for the Qualcomm PMIC flash LED driver" if !KUNIT_ALL_TESTS
+	depends on LEDS_QCOM_FLASH && KUNIT
+	depends on LEDS_QCOM_FLASH=m || KUNIT=y
+	default KUNIT_ALL_TESTS
+	help
+	  Build KUnit tests for the register encodings of the Qualcomm PMIC
+	  flash LED driver, such as the safety timer value programmed for a
+	  requested flash timeout. The tests run against the encoding helpers
+	  only and never touch hardware.
+
+	  If unsure, say N.
+
 config LEDS_QCOM_FLASH
 	tristate "LED support for flash module inside Qualcomm PMIC"
 	depends on MFD_SPMI_PMIC || COMPILE_TEST
