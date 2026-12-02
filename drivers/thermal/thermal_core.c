@@ -1659,24 +1659,24 @@ void thermal_zone_device_unregister(struct thermal_zone_device *tz)
 EXPORT_SYMBOL_GPL(thermal_zone_device_unregister);
 
 /**
- * thermal_zone_get_zone_by_name() - search for a zone and returns its ref
- * @name: thermal zone name to fetch the temperature
+ * __thermal_zone_get_zone_by_name_locked() - find a zone by its name
+ * @name: thermal zone name to look for
  *
- * When only one zone is found with the passed name, returns a reference to it.
+ * Looks up the unique thermal zone whose name matches @name. The caller
+ * must hold thermal_list_lock.
  *
- * Return: On success returns a reference to an unique thermal zone with
- * matching name equals to @name, an ERR_PTR otherwise (-EINVAL for invalid
- * parameters, -ENODEV for not found and -EEXIST for multiple matches).
+ * Return: On success returns the matching thermal zone, an ERR_PTR otherwise
+ * (-EINVAL for invalid parameters, -ENODEV for not found and -EEXIST for
+ * multiple matches).
  */
-struct thermal_zone_device *thermal_zone_get_zone_by_name(const char *name)
+static struct thermal_zone_device *
+__thermal_zone_get_zone_by_name_locked(const char *name)
 {
 	struct thermal_zone_device *pos = NULL, *ref = ERR_PTR(-EINVAL);
 	unsigned int found = 0;
 
 	if (!name)
 		return ERR_PTR(-EINVAL);
-
-	guard(mutex)(&thermal_list_lock);
 
 	list_for_each_entry(pos, &thermal_tz_list, node)
 		if (!strncasecmp(name, pos->type, THERMAL_NAME_LENGTH)) {
@@ -1693,7 +1693,57 @@ struct thermal_zone_device *thermal_zone_get_zone_by_name(const char *name)
 
 	return ref;
 }
+
+/**
+ * thermal_zone_get_zone_by_name() - search for a zone and returns its ref
+ * @name: thermal zone name to fetch the temperature
+ *
+ * When only one zone is found with the passed name, returns it.
+ *
+ * The returned pointer is borrowed, no device reference is taken and the
+ * zone may be unregistered by the caller afterwards.
+ *
+ * Return: On success returns the unique thermal zone with matching name
+ * equals to @name, an ERR_PTR otherwise (-EINVAL for invalid parameters,
+ * -ENODEV for not found and -EEXIST for multiple matches).
+ */
+struct thermal_zone_device *thermal_zone_get_zone_by_name(const char *name)
+{
+	guard(mutex)(&thermal_list_lock);
+
+	return __thermal_zone_get_zone_by_name_locked(name);
+}
 EXPORT_SYMBOL_GPL(thermal_zone_get_zone_by_name);
+
+/**
+ * thermal_zone_get_temp_by_name() - get the temperature of a zone by name
+ * @name: thermal zone name to fetch the temperature
+ * @temp: a valid pointer to where to store the resulting temperature
+ *
+ * Looks up the unique thermal zone matching @name and reads its
+ * temperature. The zone list lock is held across the lookup and the read,
+ * so the zone cannot be unregistered in between.
+ *
+ * Return: On success returns 0 and stores the temperature in @temp, an error
+ * code otherwise (-EINVAL for invalid parameters, -ENODEV for not found,
+ * -EEXIST for multiple matches, or the error reported by the zone).
+ */
+int thermal_zone_get_temp_by_name(const char *name, int *temp)
+{
+	struct thermal_zone_device *tz;
+
+	if (!name || !temp)
+		return -EINVAL;
+
+	guard(mutex)(&thermal_list_lock);
+
+	tz = __thermal_zone_get_zone_by_name_locked(name);
+	if (IS_ERR(tz))
+		return PTR_ERR(tz);
+
+	return thermal_zone_get_temp(tz, temp);
+}
+EXPORT_SYMBOL_GPL(thermal_zone_get_temp_by_name);
 
 static void thermal_zone_device_resume(struct work_struct *work)
 {

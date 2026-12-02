@@ -704,7 +704,7 @@ static int qcom_battmgr_set_charge_start_threshold(struct qcom_battmgr *battmgr,
 		battmgr->info.charge_ctrl_end = target_soc;
 	}
 
-	return 0;
+	return ret;
 }
 
 static int qcom_battmgr_set_charge_end_threshold(struct qcom_battmgr *battmgr, int end_soc)
@@ -725,7 +725,7 @@ static int qcom_battmgr_set_charge_end_threshold(struct qcom_battmgr *battmgr, i
 		battmgr->info.charge_ctrl_end = end_soc;
 	}
 
-	return 0;
+	return ret;
 }
 
 static int qcom_battmgr_charge_control_thresholds_init(struct qcom_battmgr *battmgr)
@@ -855,7 +855,7 @@ static const enum power_supply_property x1e80100_bat_props[] = {
 };
 
 static const struct power_supply_desc x1e80100_bat_psy_desc = {
-	.name = "qcom-battmgr-bat",
+	.name = "BAT0",
 	.type = POWER_SUPPLY_TYPE_BATTERY,
 	.properties = x1e80100_bat_props,
 	.num_properties = ARRAY_SIZE(x1e80100_bat_props),
