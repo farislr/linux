@@ -244,6 +244,19 @@ static const struct class leds_class = {
 };
 
 /**
+ * led_get_by_fwnode() - request the LED device described by a firmware node
+ * @led_node: firmware node of the LED itself
+ *
+ * Returns the LED device, -EPROBE_DEFER if it has not registered yet, or
+ * another negative error-code on failure. Release it with led_put().
+ */
+struct led_classdev *led_get_by_fwnode(struct fwnode_handle *led_node)
+{
+	return led_module_get(class_find_device_by_fwnode(&leds_class, led_node));
+}
+EXPORT_SYMBOL_GPL(led_get_by_fwnode);
+
+/**
  * fwnode_led_get() - request a LED device via the LED framework
  * @fwnode: firmware node to get the LED device from
  * @index: the index of the LED
@@ -256,7 +269,7 @@ static struct led_classdev *fwnode_led_get(struct fwnode_handle *fwnode,
 					   int index, const char *name)
 {
 	struct fwnode_handle *led_node;
-	struct device *led_dev;
+	struct led_classdev *led_cdev;
 
 	/*
 	 * For named LEDs, first look up the name in the "led-names" property.
@@ -270,10 +283,10 @@ static struct led_classdev *fwnode_led_get(struct fwnode_handle *fwnode,
 	if (IS_ERR(led_node))
 		return ERR_CAST(led_node);
 
-	led_dev = class_find_device_by_fwnode(&leds_class, led_node);
+	led_cdev = led_get_by_fwnode(led_node);
 	fwnode_handle_put(led_node);
 
-	return led_module_get(led_dev);
+	return led_cdev;
 }
 
 /**
