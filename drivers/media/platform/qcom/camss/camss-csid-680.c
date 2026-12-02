@@ -344,7 +344,8 @@ static int csid_reset(struct csid_device *csid)
 
 	for (i = 0; i < MSM_CSID_MAX_SRC_STREAMS; i++) {
 		/* Enable RUP done for the client port */
-		writel(CSID_CSI2_RDIN_RUP_DONE, csid->base + CSID_CSI2_RDIN_IRQ_MASK(i));
+		writel(CSID_CSI2_RDIN_RUP_DONE | CSID_CSI2_RDIN_INFO_INPUT_SOF,
+		       csid->base + CSID_CSI2_RDIN_IRQ_MASK(i));
 	}
 
 	/* Clear RDI status */
@@ -397,6 +398,9 @@ static irqreturn_t csid_isr(int irq, void *dev)
 
 		if (val & CSID_CSI2_RDIN_RUP_DONE)
 			csid_rup_complete(csid, i);
+
+		if (val & CSID_CSI2_RDIN_INFO_INPUT_SOF)
+			msm_csid_frame_sync(csid, i);
 
 		if (buf_done_val & BIT(BUF_DONE_IRQ_STATUS_RDI_OFFSET + i))
 			camss_buf_done(csid->camss, csid->id, i);

@@ -9,3 +9,16 @@ config VIDEO_QCOM_CAMSS
 	select V4L2_FWNODE
 	select GENERIC_PHY
 	imply PHY_QCOM_MIPI_CSI2
+	imply LEDS_CLASS_FLASH
+
+config VIDEO_QCOM_CAMSS_KUNIT_TEST
+	bool "KUnit tests for the Qualcomm CAMSS flash pulse scheduler" if !KUNIT_ALL_TESTS
+	depends on VIDEO_QCOM_CAMSS && KUNIT && LEDS_CLASS_FLASH
+	depends on VIDEO_QCOM_CAMSS=m || KUNIT=y
+	default KUNIT_ALL_TESTS
+	help
+	  Build the KUnit tests of the start-of-frame driven flash pulse
+	  scheduler used for the IR illuminator. They run against a fake
+	  flash LED and never touch hardware.
+
+	  If unsure, say N.

@@ -167,9 +167,21 @@ struct csid_device {
 	struct v4l2_ctrl_handler ctrls;
 	struct v4l2_ctrl *testgen_mode;
 	const struct csid_subdev_resources *res;
+	struct camss_flash *flash;	/* illuminator of the sensor on the active input */
+	u32 sof_seq[MSM_CSID_MAX_SRC_STREAMS];
 };
 
 struct camss_subdev_resources;
+
+/*
+ * msm_csid_frame_sync - Report a start of frame seen on an RDI input
+ * @csid: CSID device
+ * @rdi: RDI index the frame started on
+ *
+ * Queues V4L2_EVENT_FRAME_SYNC (id = @rdi) on the CSID subdev node and
+ * advances the flash pulse schedule. Called from the CSID interrupt handler.
+ */
+void msm_csid_frame_sync(struct csid_device *csid, u8 rdi);
 
 /*
  * csid_find_code - Find a format code in an array using array index or format code

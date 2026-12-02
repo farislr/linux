@@ -29,6 +29,7 @@
 #include <media/v4l2-fwnode.h>
 
 #include "camss.h"
+#include "camss-flash.h"
 
 #define CAMSS_CLOCK_MARGIN_NUMERATOR 105
 #define CAMSS_CLOCK_MARGIN_DENOMINATOR 100
@@ -5396,9 +5397,15 @@ static int camss_subdev_notifier_bound(struct v4l2_async_notifier *async,
 		container_of(asd, struct camss_async_subdev, asd);
 	u8 id = csd->interface.csiphy_id;
 	struct csiphy_device *csiphy = &camss->csiphy[id];
+	struct camss_flash *flash;
 
 	csiphy->cfg.csi2 = &csd->interface.csi2;
 	subdev->host_priv = csiphy;
+
+	flash = camss_flash_alloc(camss->dev, dev_fwnode(subdev->dev));
+	if (IS_ERR(flash))
+		return PTR_ERR(flash);
+	csiphy->flash = flash;
 
 	return 0;
 }

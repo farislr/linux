@@ -13,6 +13,7 @@ qcom-camss-objs += \
 		camss-csiphy.o \
 		camss-csiphy-2ph-1-0.o \
 		camss-csiphy-3ph-1-0.o \
+		camss-flash.o \
 		camss-format.o \
 		camss-ispif.o \
 		camss-tpg.o \

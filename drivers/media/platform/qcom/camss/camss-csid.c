@@ -24,6 +24,7 @@
 
 #include "camss-csid.h"
 #include "camss-csid-gen1.h"
+#include "camss-flash.h"
 #include "camss.h"
 
 /* offset of CSID registers in VFE region for VFE 480 */
@@ -737,6 +738,8 @@ static int csid_set_power(struct v4l2_subdev *sd, int on)
 
 		csid->res->hw_ops->hw_version(csid);
 	} else {
+		if (csid->flash)
+			camss_flash_stop(csid->flash);
 		disable_irq(csid->irq);
 		camss_disable_clocks(csid->nclocks, csid->clock);
 		regulator_bulk_disable(csid->num_supplies,
@@ -777,12 +780,39 @@ static int csid_set_stream(struct v4l2_subdev *sd, int enable)
 			return -ENOLINK;
 	}
 
+	if (!enable && csid->flash)
+		camss_flash_stop(csid->flash);
+
 	if (csid->phy.need_vc_update) {
 		csid->res->hw_ops->configure_stream(csid, enable);
 		csid->phy.need_vc_update = false;
 	}
 
+	if (enable) {
+		memset(csid->sof_seq, 0, sizeof(csid->sof_seq));
+
+		csid->flash = csid->tpg_linked ? NULL :
+			      csid->camss->csiphy[csid->phy.csiphy_id].flash;
+		if (csid->flash && camss_flash_start(csid->flash))
+			dev_warn(csid->camss->dev, "IR illuminator not started\n");
+	}
+
 	return 0;
+}
+
+void msm_csid_frame_sync(struct csid_device *csid, u8 rdi)
+{
+	struct v4l2_event ev = {
+		.type = V4L2_EVENT_FRAME_SYNC,
+		.id = rdi,
+		.u.frame_sync.frame_sequence = csid->sof_seq[rdi]++,
+	};
+
+	v4l2_event_queue(csid->subdev.devnode, &ev);
+
+	/* Only the first enabled RDI drives the illuminator. */
+	if (csid->flash && csid->phy.en_vc && rdi == __ffs(csid->phy.en_vc))
+		camss_flash_sof(csid->flash);
 }
 
 /*
@@ -1313,9 +1343,21 @@ static int csid_link_setup(struct media_entity *entity,
 	return 0;
 }
 
+static int csid_subscribe_event(struct v4l2_subdev *sd, struct v4l2_fh *fh,
+				struct v4l2_event_subscription *sub)
+{
+	if (sub->type != V4L2_EVENT_FRAME_SYNC)
+		return v4l2_ctrl_subdev_subscribe_event(sd, fh, sub);
+
+	if (sub->id >= MSM_CSID_MAX_SRC_STREAMS)
+		return -EINVAL;
+
+	return v4l2_event_subscribe(fh, sub, 16, NULL);
+}
+
 static const struct v4l2_subdev_core_ops csid_core_ops = {
 	.s_power = csid_set_power,
-	.subscribe_event = v4l2_ctrl_subdev_subscribe_event,
+	.subscribe_event = csid_subscribe_event,
 	.unsubscribe_event = v4l2_event_subdev_unsubscribe,
 };
 
@@ -1432,6 +1474,8 @@ free_ctrl:
  */
 void msm_csid_unregister_entity(struct csid_device *csid)
 {
+	if (csid->flash)
+		camss_flash_stop(csid->flash);
 	v4l2_device_unregister_subdev(&csid->subdev);
 	media_entity_cleanup(&csid->subdev.entity);
 	if (csid->testgen.nmodes != CSID_PAYLOAD_MODE_DISABLED)
