@@ -91,8 +91,8 @@ MODULE_PARM_DESC(tj_feed,
 /* Tach-to-RPM conversion: empirically RPM ≈ tach × 88. */
 #define EC_TACH_RPM_MULT	88
 
-/* PWM floor below which the fan does not spin. */
-#define EC_PWM_SPIN_FLOOR	0x4b	/* 75 */
+/* Minimum nonzero PWM sent to the EC. */
+#define EC_PWM_SPIN_FLOOR	0x2d	/* 45 */
 #define EC_TEMP_CRITICAL	80
 
 /* Fan mode encoding observed in (0x01, 0x02). */
