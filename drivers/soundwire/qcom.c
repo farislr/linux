@@ -1790,6 +1790,11 @@ static void qcom_swrm_remove(struct platform_device *pdev)
 	clk_disable_unprepare(ctrl->hclk);
 }
 
+/* Experiment: extra settle time between clock restart and clock-stop exit; 0 = stock. */
+static unsigned int resume_settle_us;
+module_param(resume_settle_us, uint, 0644);
+MODULE_PARM_DESC(resume_settle_us, "Extra delay (us) after link restart on resume, before exiting clock stop");
+
 static int __maybe_unused swrm_runtime_resume(struct device *dev)
 {
 	struct qcom_swrm_ctrl *ctrl = dev_get_drvdata(dev);
@@ -1850,6 +1855,9 @@ static int __maybe_unused swrm_runtime_resume(struct device *dev)
 		usleep_range(100, 105);
 		if (!swrm_wait_for_frame_gen_enabled(ctrl))
 			dev_err(ctrl->dev, "link failed to connect\n");
+
+		if (resume_settle_us)
+			usleep_range(resume_settle_us, resume_settle_us + 50);
 
 		ret = sdw_bus_exit_clk_stop(&ctrl->bus);
 		if (ret < 0)
